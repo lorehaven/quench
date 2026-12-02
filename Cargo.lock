@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "quench-auth"
-version = "0.4.21"
+version = "0.4.22"
 dependencies = [
  "quench-cache",
  "quench-client",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "quench-client"
-version = "0.2.20"
+version = "0.2.21"
 dependencies = [
  "quench-core",
  "quench-http",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "quench-fullstack"
-version = "0.1.15"
+version = "0.1.16"
 dependencies = [
  "quench-archive",
  "quench-auth",
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "quench-k8s"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "quench-client",
  "quench-core",
@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "quench-starter"
-version = "0.4.24"
+version = "0.4.25"
 dependencies = [
  "quench-auth",
  "quench-cli",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "quench-tool"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "quench-archive",
  "quench-args",
