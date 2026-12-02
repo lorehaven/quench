@@ -15,6 +15,7 @@ The crate reads **no environment variables of its own** and has no config file. 
 | `tls_verify` | the four typed builders | `true` | `false` = `danger_accept_invalid_certs(true)` |
 | request timeout | `transport::ClientBuilder::timeout`, `RequestBuilder::timeout` | none | typed clients set none |
 | redirects | `ClientBuilder::redirect` | `Redirect::Limited(10)` | typed clients use the default |
+| `response_head_timeout` | `transport::ClientBuilder` | 30 s | time for the server to start its answer; not on the blocking client or typed clients |
 | `max_response_bytes` | `transport::ClientBuilder` | unlimited | not on the blocking client or typed clients |
 | `user_agent` | `ClientBuilder` | none | no default `User-Agent` is sent |
 | extra root CA | `add_root_certificate_pem` | none | PEM bytes, repeatable |

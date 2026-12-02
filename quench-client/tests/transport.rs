@@ -362,6 +362,35 @@ async fn timeouts_and_connection_failures_are_errors() {
     ));
 }
 
+#[quench_test::test]
+async fn a_server_that_is_slow_to_start_its_answer_is_given_up_after_the_head_timeout() {
+    let base = plain_server().await;
+    // `/slow` waits five seconds before it answers: with 200 ms for the head the request fails at once, and without a
+    // time of its own for the whole exchange it is the head that gave up
+    let client = Client::builder()
+        .response_head_timeout(Duration::from_millis(200))
+        .build()
+        .unwrap();
+    let started = std::time::Instant::now();
+    let err = client
+        .get(format!("{base}/slow"))
+        .send()
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(
+        matches!(&err, Error::Transport(m) if m.contains("response head")),
+        "{err:?}"
+    );
+    // a quick answer is not affected
+    assert!(client.get(format!("{base}/echo")).send().await.is_ok());
+}
+
 #[cfg(not(feature = "tls"))]
 #[quench_test::test]
 async fn https_is_refused_without_the_tls_feature() {

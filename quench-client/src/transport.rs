@@ -104,6 +104,7 @@ pub struct ClientBuilder {
     extra_roots_pem: Vec<Vec<u8>>,
     client_identity: Option<(Vec<u8>, Vec<u8>)>,
     max_response_bytes: Option<usize>,
+    response_head_timeout: Option<Duration>,
     user_agent: Option<String>,
     redirect: Redirect,
 }
@@ -124,6 +125,7 @@ impl Client {
             extra_roots_pem: Vec::new(),
             client_identity: None,
             max_response_bytes: None,
+            response_head_timeout: None,
             user_agent: None,
             redirect: Redirect::Limited(MAX_REDIRECTS),
         }
@@ -323,6 +325,16 @@ impl ClientBuilder {
         self
     }
 
+    /// How long a server may take to start its answer, from the end of the request to the status line and headers
+    /// (30 seconds by default). A server that computes a whole answer before it sends the first byte, such as a
+    /// language model answering in one piece, needs more; a streamed answer starts at once. Not the same as
+    /// [`timeout`](Self::timeout), which covers the whole exchange.
+    #[must_use]
+    pub const fn response_head_timeout(mut self, timeout: Duration) -> Self {
+        self.response_head_timeout = Some(timeout);
+        self
+    }
+
     pub fn build(self) -> Result<Client> {
         #[cfg(feature = "tls")]
         let tls = {
@@ -345,6 +357,10 @@ impl ClientBuilder {
                     .map_err(|_| Error::Build(format!("`{agent}` is not a valid User-Agent")))
             })
             .transpose()?;
+        let mut config = ClientConfig::default();
+        if let Some(timeout) = self.response_head_timeout {
+            config.response_head_timeout = timeout;
+        }
         Ok(Client {
             inner: Arc::new(Inner {
                 #[cfg(feature = "tls")]
@@ -354,7 +370,7 @@ impl ClientBuilder {
                 pool: Mutex::new(HashMap::new()),
                 timeout: self.timeout,
                 max_response_bytes: self.max_response_bytes,
-                config: ClientConfig::default(),
+                config,
             }),
         })
     }
