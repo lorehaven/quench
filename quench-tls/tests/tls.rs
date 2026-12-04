@@ -488,7 +488,7 @@ mod flaky {
     async fn tls_1_2_only_servers_work_with_and_without_verification() {
         let chain = pem_certificates(&std::fs::read(fixture("server.pem")).unwrap()).unwrap();
         let key = pem_private_key(&std::fs::read(fixture("server.key")).unwrap()).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(quench_tls::crypto_provider());
         let tls12 = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&rustls::version::TLS12])
             .unwrap()
@@ -559,21 +559,20 @@ fn mutual_acceptor() -> TlsAcceptor {
     }
     let verifier = WebPkiClientVerifier::builder_with_provider(
         Arc::new(roots),
-        Arc::new(rustls::crypto::ring::default_provider()),
+        Arc::new(quench_tls::crypto_provider()),
     )
     .build()
     .unwrap();
     let chain =
         quench_tls::pem_certificates(&std::fs::read(fixture("server.pem")).unwrap()).unwrap();
     let key = quench_tls::pem_private_key(&std::fs::read(fixture("server.key")).unwrap()).unwrap();
-    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .unwrap()
-    .with_client_cert_verifier(verifier)
-    .with_single_cert(chain, key)
-    .unwrap();
+    let config =
+        rustls::ServerConfig::builder_with_provider(Arc::new(quench_tls::crypto_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_client_cert_verifier(verifier)
+            .with_single_cert(chain, key)
+            .unwrap();
     TlsAcceptor::from(Arc::new(config))
 }
 

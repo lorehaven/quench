@@ -31,8 +31,22 @@ const SYSTEM_BUNDLES: [&str; 5] = [
     "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
 ];
 
+/// The crypto provider every quench TLS configuration uses: rustls on `ring`.
+///
+/// rustls 0.23.48 deprecated `ring::default_provider()` because ring has no post-quantum key
+/// exchange (`X25519MLKEM768`); only the `aws-lc-rs` backend has it. Quench stays on `ring` for
+/// now: it is pure Rust + assembly, cross-compiles to Android without `cmake` or a C toolchain,
+/// and the classical groups (X25519, P-256, P-384) are still what every server we talk to
+/// accepts. This is the only place that names the deprecated function. Moving to `aws-lc-rs`
+/// (for post-quantum key exchange) means changing this function and the `rustls` features.
+#[must_use]
+pub fn crypto_provider() -> CryptoProvider {
+    #[allow(deprecated)]
+    ring::default_provider()
+}
+
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(ring::default_provider())
+    Arc::new(crypto_provider())
 }
 
 /// Makes `ring` the process-wide default TLS provider.
@@ -41,7 +55,7 @@ fn provider() -> Arc<CryptoProvider> {
 /// HTTP stack from outside quench). Safe to call from several places and more than once; if something else
 /// installed a provider first, that one stays and this does nothing.
 pub fn install_default_provider() {
-    let _ = ring::default_provider().install_default();
+    let _ = crypto_provider().install_default();
 }
 
 /// How a client verifies servers.

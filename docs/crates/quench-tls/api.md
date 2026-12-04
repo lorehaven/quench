@@ -15,6 +15,14 @@ pub use rustls::pki_types::ServerName;
 
 The type of a name to verify the peer as; `TlsConnector::connect` takes `ServerName<'static>`. Build one with [`server_name`](#server_name).
 
+## `crypto_provider`
+
+```rust
+#[must_use] pub fn crypto_provider() -> rustls::crypto::CryptoProvider
+```
+
+The provider every configuration in this crate uses: rustls on `ring`, with its default cipher suites and key-exchange groups (X25519, P-256, P-384). Use it when building a rustls configuration by hand (tests, custom verifiers) instead of `rustls::crypto::ring::default_provider()`. rustls 0.23.48 deprecated that function because `ring` has no post-quantum key exchange; this wrapper is the only place quench calls it. Quench stays on `ring` because it cross-compiles to Android without `cmake` or a C toolchain. Switching to `aws-lc-rs` (which has `X25519MLKEM768`) means changing this function and the rustls features.
+
 ## `install_default_provider`
 
 ```rust
