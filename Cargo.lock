@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "quench-template"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "quench-serde",
  "quench-test",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "quench-tool"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "quench-archive",
  "quench-args",
