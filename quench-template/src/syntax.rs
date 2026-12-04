@@ -72,6 +72,8 @@ pub enum Stmt {
         line: usize,
     },
     Set(Vec<String>, Expr, usize),
+    /// `{% set ns.attr = value %}`: assigns into the map bound to `ns` (a `namespace()`).
+    SetAttr(String, String, Expr, usize),
     SetBlock(String, Vec<Self>),
     Macro(std::sync::Arc<MacroDef>),
     Import(Expr, String, usize),
@@ -81,6 +83,15 @@ pub enum Stmt {
 }
 
 // ---------------------------------------------------------------- splitting
+
+/// Whitespace options for block tags, as Jinja's `Environment(trim_blocks=, lstrip_blocks=)`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Syntax {
+    /// Remove the first newline after a block or comment tag.
+    pub trim_blocks: bool,
+    /// Remove spaces and tabs from the start of a line up to a block or comment tag.
+    pub lstrip_blocks: bool,
+}
 
 enum Piece {
     Text(String),
@@ -116,10 +127,11 @@ fn tag_end(source: &str, from: usize, close: &str) -> Option<usize> {
 }
 
 #[allow(clippy::too_many_lines)]
-fn split(source: &str) -> Result<Vec<Piece>> {
+fn split(source: &str, syntax: Syntax) -> Result<Vec<Piece>> {
     let mut pieces = Vec::new();
     let mut position = 0;
     let mut trim_next = false;
+    let mut trim_newline = false;
     while position < source.len() {
         let rest = &source[position..];
         let next = ["{{", "{%", "{#"]
@@ -127,7 +139,10 @@ fn split(source: &str) -> Result<Vec<Piece>> {
             .filter_map(|open| rest.find(open).map(|i| (i, *open)))
             .min_by_key(|&(i, _)| i);
         let Some((offset, open)) = next else {
-            let text = if trim_next { rest.trim_start() } else { rest };
+            let mut text = if trim_next { rest.trim_start() } else { rest };
+            if trim_newline {
+                text = strip_newline(text);
+            }
             if !text.is_empty() {
                 pieces.push(Piece::Text(text.to_string()));
             }
@@ -141,8 +156,21 @@ fn split(source: &str) -> Result<Vec<Piece>> {
         if trim_next {
             text = text.trim_start();
         }
+        if trim_newline {
+            text = strip_newline(text);
+        }
         if trim_before {
             text = text.trim_end();
+        } else if syntax.lstrip_blocks && open != "{{" && !source[body_start..].starts_with('+') {
+            // Only when the tag is the first thing on its line.
+            let line_start = source[..start].rfind('\n').map_or(0, |i| i + 1);
+            if line_start >= position
+                && source[line_start..start]
+                    .bytes()
+                    .all(|b| b == b' ' || b == b'\t')
+            {
+                text = text.trim_end_matches([' ', '\t']);
+            }
         }
         if !text.is_empty() {
             pieces.push(Piece::Text(text.to_string()));
@@ -167,6 +195,7 @@ fn split(source: &str) -> Result<Vec<Piece>> {
         let content = &source[content_start..end - usize::from(trim_after)];
         position = end + 2;
         trim_next = trim_after;
+        trim_newline = syntax.trim_blocks && open != "{{" && !trim_after;
 
         match open {
             "{{" => pieces.push(Piece::Output(content.to_string(), line)),
@@ -204,6 +233,7 @@ fn split(source: &str) -> Result<Vec<Piece>> {
                     }
                     position = after;
                     trim_next = trim_after_tag;
+                    trim_newline = syntax.trim_blocks && !trim_after_tag;
                 } else {
                     pieces.push(Piece::Block(content.to_string(), line));
                 }
@@ -220,6 +250,13 @@ fn split(source: &str) -> Result<Vec<Piece>> {
         }
     }
     Ok(pieces)
+}
+
+/// `text` without one leading newline (`\n` or `\r\n`).
+fn strip_newline(text: &str) -> &str {
+    text.strip_prefix("\r\n")
+        .or_else(|| text.strip_prefix('\n'))
+        .unwrap_or(text)
 }
 
 // ---------------------------------------------------------------- tokens
@@ -776,6 +813,15 @@ impl Parser {
             }
             "set" => {
                 let names = targets(&mut t, "=")?;
+                if let [name] = names.as_slice()
+                    && t.eat_op(".")
+                {
+                    let attr = t.ident()?;
+                    t.expect_op("=")?;
+                    let value = parse_expr(&mut t)?;
+                    t.finish()?;
+                    return Ok(Stmt::SetAttr(name.clone(), attr, value, line));
+                }
                 if t.eat_op("=") {
                     let value = parse_expr(&mut t)?;
                     t.finish()?;
@@ -920,8 +966,8 @@ fn targets(t: &mut Tokens, stop: &str) -> Result<Vec<String>> {
 }
 
 /// Parses a template's text into statements.
-pub fn parse(source: &str) -> Result<Vec<Stmt>> {
-    let pieces = split(source)?;
+pub fn parse(source: &str, syntax: Syntax) -> Result<Vec<Stmt>> {
+    let pieces = split(source, syntax)?;
     let mut parser = Parser {
         pieces: pieces.into_iter(),
     };

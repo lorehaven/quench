@@ -169,6 +169,35 @@ impl<'e> Runner<'e> {
                     }
                 }
             }
+            Stmt::SetAttr(name, attr, expr, line) => {
+                let Val::Data(value) = self.eval(expr).map_err(|e| e.at(&self.name, *line))? else {
+                    return Err(
+                        invalid("cannot store a macro or undefined value in a namespace")
+                            .at(&self.name, *line),
+                    );
+                };
+                let scope = self
+                    .scopes
+                    .iter()
+                    .rev()
+                    .find(|s| s.borrow().contains_key(name.as_str()));
+                let Some(scope) = scope else {
+                    return Err(
+                        invalid(format!("`{name}` is not a namespace")).at(&self.name, *line)
+                    );
+                };
+                let mut vars = scope.borrow_mut();
+                match vars.get_mut(name.as_str()) {
+                    Some(Val::Data(Value::Object(map))) => {
+                        map.insert(attr.clone(), value);
+                    }
+                    _ => {
+                        return Err(
+                            invalid(format!("`{name}` is not a namespace")).at(&self.name, *line)
+                        );
+                    }
+                }
+            }
             Stmt::SetBlock(name, body) => {
                 let mut text = String::new();
                 self.run(body, &mut text)?;

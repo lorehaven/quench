@@ -38,6 +38,8 @@ impl Environment {
     pub fn add_template(&mut self, name: &str, source: &str) -> Result<()>
     pub fn set_loader<F>(&mut self, loader: F)
         where F: Fn(&str) -> Result<Option<String>> + Send + Sync + 'static
+    pub const fn set_trim_blocks(&mut self, on: bool)
+    pub const fn set_lstrip_blocks(&mut self, on: bool)
     pub fn add_global(&mut self, name: &str, value: impl Into<Value>)
     pub fn add_filter<F>(&mut self, name: &str, filter: F)
         where F: Fn(&Value, &Args) -> Result<Value> + Send + Sync + 'static
@@ -58,6 +60,7 @@ impl Environment {
 | `new()` | an empty environment (same as `default()`). |
 | `add_template(name, source)` | parses and registers; replaces an earlier template of the same name. Error: `ErrorKind::Syntax` (with the template name and line). |
 | `set_loader(f)` | `f(name)` returns the source (`Some`), "not found" (`None`) or an error. Used by `template`, `render`, `import` and `include` for names not registered. Calling it clears the loader cache. Successfully parsed loaded templates are cached by name. |
+| `set_trim_blocks(on)`, `set_lstrip_blocks(on)` | Jinja's whitespace options for block and comment tags; affect templates parsed after the call. |
 | `add_global(name, value)` | a variable every template can read; a render-context entry or a `set` of the same name wins. |
 | `add_filter(name, f)` | `{{ v\|name(args) }}` calls `f(&v, &args)`. Replaces a built-in of the same name. |
 | `add_test(name, f)` | `{{ v is name(args) }}` calls `f(&v, &args)`; not called for undefined values; `defined`/`undefined` cannot be replaced. |

@@ -597,4 +597,100 @@ fn errors_say_what_and_where() {
     assert!(env.add_template("bad", "{% if %}").is_err());
 }
 
+#[quench_test::test]
+fn trim_and_lstrip_blocks() {
+    let source = "<ul>\n  {% for x in xs %}\n  <li>{{ x }}</li>\n  {% endfor %}\n</ul>\n";
+    let ctx = json!({"xs": [1, 2]});
+    // Off by default: every tag line leaves its indentation and newline.
+    assert_eq!(
+        render(source, &ctx),
+        "<ul>\n  \n  <li>1</li>\n  \n  <li>2</li>\n  \n</ul>"
+    );
+    let mut env = Environment::new();
+    env.set_trim_blocks(true);
+    env.set_lstrip_blocks(true);
+    assert_eq!(
+        env.render_str(source, &ctx).unwrap(),
+        "<ul>\n  <li>1</li>\n  <li>2</li>\n</ul>"
+    );
+    // lstrip only applies when the tag starts its line; output tags are untouched; comments too.
+    assert_eq!(
+        env.render_str("a  {% if true %}b{% endif %}", &ctx)
+            .unwrap(),
+        "a  b"
+    );
+    assert_eq!(env.render_str("  {{ 1 }}\n", &ctx).unwrap(), "  1");
+    assert_eq!(
+        env.render_str("x\n    {# note #}\ny", &ctx).unwrap(),
+        "x\ny"
+    );
+    // `{%+` keeps the indentation; `-%}` still trims everything.
+    assert_eq!(
+        env.render_str("  {%+ if true %}b{% endif %}", &ctx)
+            .unwrap(),
+        "  b"
+    );
+    assert_eq!(
+        env.render_str("{% if true -%}\n\n  b{% endif %}", &ctx)
+            .unwrap(),
+        "b"
+    );
+    // CRLF counts as one newline.
+    assert_eq!(
+        env.render_str("{% if true %}\r\nb{% endif %}", &ctx)
+            .unwrap(),
+        "b"
+    );
+}
+
+#[quench_test::test]
+fn namespace_assignment_crosses_loop_scopes() {
+    let source = "{% set ns = namespace(found=false, n=0) %}\
+                  {% for x in xs %}{% if x > 1 %}{% set ns.found = true %}{% set ns.n = ns.n + x %}{% endif %}{% endfor %}\
+                  {{ ns.found }} {{ ns.n }}";
+    assert_eq!(render(source, &json!({"xs": [1, 2, 3]})), "true 5");
+    // A plain `set` inside a loop still does not leak.
+    assert_eq!(
+        r("{% set v = 1 %}{% for x in [1] %}{% set v = 2 %}{% endfor %}{{ v }}"),
+        "1"
+    );
+    assert_eq!(
+        r("{% set ns = namespace({'a': 1}, b=2) %}{{ ns.a }}{{ ns.b }}"),
+        "12"
+    );
+    assert!(
+        fails("{% set ns.x = 1 %}", &json!({}))
+            .to_string()
+            .contains("not a namespace")
+    );
+    assert!(
+        fails("{% set s = 'a' %}{% set s.x = 1 %}", &json!({}))
+            .to_string()
+            .contains("not a namespace")
+    );
+}
+
+#[quench_test::test]
+fn type_tests_on_undefined_are_false() {
+    assert_eq!(
+        r(
+            "{{ missing is string }} {{ missing is mapping }} {{ missing is none }} {{ missing is not number }}"
+        ),
+        "false false false true"
+    );
+    assert_eq!(
+        render(
+            "{% if m.extra is string %}x{% else %}y{% endif %}",
+            &json!({"m": {}})
+        ),
+        "y"
+    );
+    // Value tests still refuse undefined values.
+    assert!(
+        fails("{{ missing is divisibleby(2) }}", &json!({}))
+            .to_string()
+            .contains("undefined")
+    );
+}
+
 quench_test::main!();

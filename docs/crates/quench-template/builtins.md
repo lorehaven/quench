@@ -90,7 +90,7 @@ The fallback may itself be undefined, then the result stays undefined. Keywords:
 
 ## Tests
 
-`x is name`, `x is not name`, `x is name(arg)`, `x is name arg`. `defined` and `undefined` accept undefined values; **every other test on an undefined value is an error** (`... was applied to an undefined value`). Missing argument: `test `x` needs an argument`.
+`x is name`, `x is not name`, `x is name(arg)`, `x is name arg`. `defined` and `undefined` accept undefined values; the type tests (`none`, `string`, `number`, `integer`, `float`, `boolean`, `mapping`, `sequence`, `true`, `false`, `callable`) are false for an undefined value, as in Jinja; **every other test on an undefined value is an error** (`... was applied to an undefined value`). Missing argument: `test `x` needs an argument`.
 
 | Test | True when |
 |---|---|
@@ -123,6 +123,7 @@ An unknown test: `` unknown name: no test named `x` ``.
 |---|---|
 | `range(stop)`, `range(start, stop)`, `range(start, stop, step)` | list of integers; `{{ range(3) }}` => `[0, 1, 2]`; `range(10, 0, -3)` => `[10, 7, 4, 1]`; step 0 is an error; more than 100 000 items is `range is too long`; non-numbers fail |
 | `dict(a=1, b="x")` | a map from the keyword arguments: `{"a": 1, "b": "x"}` |
+| `namespace(a=1)`, `namespace(map, b=2)` | a map whose attributes can be assigned with `{% set ns.a = value %}` from any scope (inside loops too); the assignment changes the map where `ns` was defined. Assigning an attribute of anything that is not a map is an error (`` `x` is not a namespace ``). |
 
 A function is looked up only when the called name is **not** a variable. User functions from `add_function` win over these. An unknown one: `` no function named `x` ``.
 

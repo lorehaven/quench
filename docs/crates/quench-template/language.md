@@ -20,8 +20,9 @@ String literals inside `{{ }}` and `{% %}` are skipped when looking for the clos
 ### Whitespace control
 
 * `{{-`, `{%-`, `{#-` strip **all** whitespace (spaces and newlines) before the tag. `-}}`, `-%}`, `-#}` strip all whitespace after it.
-* `{%+` is accepted and means a plain `{%` (there is no `lstrip_blocks` to turn off).
-* There is no `trim_blocks`/`lstrip_blocks`: a newline after a `%}` is kept unless you write `-%}`.
+* `Environment::set_trim_blocks(true)` removes the first newline (`\n` or `\r\n`) after a block or comment tag; `set_lstrip_blocks(true)` removes the spaces and tabs before a block or comment tag that is the first thing on its line. Both are off by default and apply to templates parsed afterwards (Jinja's `trim_blocks`/`lstrip_blocks`, which HF chat templates expect).
+* `{%+` keeps the indentation before a tag when `lstrip_blocks` is on (otherwise it is a plain `{%`).
+* Without `trim_blocks`, a newline after a `%}` is kept unless you write `-%}`.
 * One trailing newline (`\n` or `\r\n`) at the very end of the template is dropped when the template ends with text (as Jinja does).
 
 ```text
@@ -223,7 +224,7 @@ Renders the named template inline with the **current** variables (a copy of the 
 | `extends`, `block`, `endblock`, `call`, `filter` blocks, `do`, `break`, `continue`, `autoescape`, `trans` | `` syntax error: unknown tag `name` `` |
 | a stray `endif`/`endfor`/... | `unknown tag` |
 | `loop.cycle`, `loop.changed`, recursive `loop(...)` | undefined / not callable |
-| `namespace()`, `cycler()`, `joiner()` | `no function named ...` |
+| `cycler()`, `joiner()` | `no function named ...` |
 | autoescape, `|safe` semantics | not implemented: `escape`, `e`, `safe`, `forceescape` return the input unchanged |
 | missing `endif`/`endfor`/`endmacro`... | `` syntax error: missing `endif` `` for an `if`; `` missing `endfor` `` for a `for`; `` missing `endmacro` ``, `` missing `endset` ``, `` missing `endwith` `` |
 {% endraw %}

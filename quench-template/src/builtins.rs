@@ -544,7 +544,7 @@ pub fn test(env: &Environment, name: &str, v: &Value, args: &[Value]) -> Option<
     })
 }
 
-/// `range`, `dict`: functions available without registration.
+/// `range`, `namespace`, `dict`: functions available without registration.
 pub fn function(name: &str, args: &Args) -> Option<Result<Value>> {
     match name {
         "range" => Some((|| {
@@ -569,6 +569,19 @@ pub fn function(name: &str, args: &Args) -> Option<Result<Value>> {
                 }
             }
             Ok(Value::Array(out))
+        })()),
+        // Jinja's namespace: a map whose attributes `{% set ns.x = .. %}` can assign from any
+        // scope (it is mutated where it was defined).
+        "namespace" => Some((|| {
+            let mut map = match args.positional.first() {
+                Some(Value::Object(m)) => m.clone(),
+                None => Map::new(),
+                Some(_) => return Err(invalid("namespace takes a mapping or keyword arguments")),
+            };
+            for (k, v) in &args.keyword {
+                map.insert(k.clone(), v.clone());
+            }
+            Ok(Value::Object(map))
         })()),
         "dict" => Some(Ok(Value::Object(
             args.keyword

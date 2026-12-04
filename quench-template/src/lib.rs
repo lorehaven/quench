@@ -85,6 +85,7 @@ pub struct Environment {
     tests: HashMap<String, TestFn>,
     functions: HashMap<String, FunctionFn>,
     formatter: Option<FormatterFn>,
+    syntax: syntax::Syntax,
 }
 
 impl std::fmt::Debug for Environment {
@@ -105,7 +106,7 @@ impl Environment {
     ///
     /// [`ErrorKind::Syntax`] for an invalid template.
     pub fn add_template(&mut self, name: &str, source: &str) -> Result<()> {
-        let template = parse(name, source)?;
+        let template = parse(name, source, self.syntax)?;
         self.templates.insert(name.to_string(), Arc::new(template));
         Ok(())
     }
@@ -118,6 +119,18 @@ impl Environment {
     {
         self.loader = Some(Box::new(loader));
         self.loaded.lock().expect("template cache").clear();
+    }
+
+    /// Removes the first newline after a block or comment tag, like Jinja's `trim_blocks`.
+    /// Applies to templates parsed after the call (`add_template`, the loader, `render_str`).
+    pub const fn set_trim_blocks(&mut self, on: bool) {
+        self.syntax.trim_blocks = on;
+    }
+
+    /// Strips spaces and tabs before a block or comment tag that starts its line, like Jinja's
+    /// `lstrip_blocks`. Applies to templates parsed after the call.
+    pub const fn set_lstrip_blocks(&mut self, on: bool) {
+        self.syntax.lstrip_blocks = on;
     }
 
     /// A variable every template can read (a render context of the same name wins).
@@ -176,7 +189,7 @@ impl Environment {
         };
         let source =
             source.ok_or_else(|| Error::new(ErrorKind::TemplateNotFound, format!("`{name}`")))?;
-        let template = Arc::new(parse(name, &source)?);
+        let template = Arc::new(parse(name, &source, self.syntax)?);
         self.loaded
             .lock()
             .expect("template cache")
@@ -200,7 +213,7 @@ impl Environment {
     ///
     /// A syntax error, or any [`Error`] raised while rendering.
     pub fn render_str(&self, source: &str, context: &Value) -> Result<String> {
-        let template = parse("<string>", source)?;
+        let template = parse("<string>", source, self.syntax)?;
         self.run(&template, context)
     }
 
@@ -243,6 +256,13 @@ impl Environment {
         match (name, subject) {
             ("defined", s) => return Ok(s.is_some()),
             ("undefined", s) => return Ok(s.is_none()),
+            // Type tests answer false for an undefined value, as in Jinja (chat templates rely on
+            // `message.reasoning_content is string` for messages without that key).
+            (
+                "none" | "string" | "number" | "integer" | "float" | "boolean" | "mapping"
+                | "sequence" | "true" | "false" | "callable",
+                None,
+            ) if !self.tests.contains_key(name) => return Ok(false),
             _ => {}
         }
         let Some(subject) = subject else {
@@ -275,8 +295,8 @@ impl Environment {
     }
 }
 
-fn parse(name: &str, source: &str) -> Result<Template> {
-    let body = syntax::parse(source).map_err(|e| e.at(name, 0))?;
+fn parse(name: &str, source: &str, syntax: syntax::Syntax) -> Result<Template> {
+    let body = syntax::parse(source, syntax).map_err(|e| e.at(name, 0))?;
     Ok(Template {
         name: name.to_string(),
         body,
