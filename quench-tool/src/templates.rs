@@ -229,14 +229,6 @@ const HOST_FILES: &[HostTemplate] = &[
         include_bytes!("../templates/android/app/src/main/kotlin/MainActivity.kt.tpl"),
     ),
     host(
-        "app/src/main/kotlin/@package_path@/Bridge.kt",
-        include_bytes!("../templates/android/app/src/main/kotlin/Bridge.kt.tpl"),
-    ),
-    host(
-        "app/src/main/kotlin/@package_path@/Plugin.kt",
-        include_bytes!("../templates/android/app/src/main/kotlin/Plugin.kt.tpl"),
-    ),
-    host(
         "app/src/main/kotlin/@package_path@/Plugins.kt",
         include_bytes!("../templates/android/app/src/main/kotlin/Plugins.kt.tpl"),
     ),
@@ -251,6 +243,41 @@ const HOST_FILES: &[HostTemplate] = &[
     host(
         "app/src/main/kotlin/@package_path@/AppAssets.kt",
         include_bytes!("../templates/android/app/src/main/kotlin/AppAssets.kt.tpl"),
+    ),
+    verbatim(
+        "quench-shell/build.gradle.kts",
+        include_bytes!("../templates/android/shell/build.gradle.kts.tpl"),
+        false,
+    ),
+    verbatim(
+        "quench-shell/src/main/AndroidManifest.xml",
+        include_bytes!("../templates/android/shell/src/main/AndroidManifest.xml.tpl"),
+        false,
+    ),
+    verbatim(
+        "quench-shell/src/main/kotlin/dev/quench/shell/Bridge.kt",
+        include_bytes!("../templates/android/shell/src/main/kotlin/Bridge.kt"),
+        false,
+    ),
+    verbatim(
+        "quench-shell/src/main/kotlin/dev/quench/shell/Plugin.kt",
+        include_bytes!("../templates/android/shell/src/main/kotlin/Plugin.kt"),
+        false,
+    ),
+    verbatim(
+        "quench-shell/src/main/kotlin/dev/quench/shell/SurfaceHost.kt",
+        include_bytes!("../templates/android/shell/src/main/kotlin/SurfaceHost.kt"),
+        false,
+    ),
+    verbatim(
+        "quench-shell/src/main/kotlin/dev/quench/shell/QuenchSurfaceView.kt",
+        include_bytes!("../templates/android/shell/src/main/kotlin/QuenchSurfaceView.kt"),
+        false,
+    ),
+    verbatim(
+        "quench-shell/src/main/kotlin/dev/quench/shell/QuenchSurfaceActivity.kt",
+        include_bytes!("../templates/android/shell/src/main/kotlin/QuenchSurfaceActivity.kt"),
+        false,
     ),
     verbatim(
         "gradlew",
@@ -294,6 +321,19 @@ pub fn check_package(package: &str) -> Result<()> {
             "`{package}` is not a package name: use at least two lowercase parts joined by dots, such as com.example.app"
         )))
     }
+}
+
+/// The directory (under `android/`) of the shell every app shares: the plugin bridge, the surface program's host
+/// and view, the base activity.
+pub const SHELL_DIR: &str = "quench-shell";
+
+/// The files of the shell, as `(path under android/, bytes)`: the same for every project, so `plugin update` can write
+/// them again.
+pub fn shell_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    HOST_FILES
+        .iter()
+        .filter(|f| f.path.starts_with("quench-shell/"))
+        .map(|f| (f.path, f.body))
 }
 
 /// The files of the Android host for the project `name`, with application id `package`.

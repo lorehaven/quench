@@ -1,4 +1,4 @@
-package {{ package }}
+package dev.quench.shell
 
 import android.content.Context
 import android.util.Log
@@ -31,8 +31,13 @@ class SurfaceHost(private val context: Context, private val listener: Listener) 
         fun onClosed(reason: String)
     }
 
+    /** Adds to the program's environment (an app's own variables, a session key); set before [start]. */
+    var configure: (MutableMap<String, String>) -> Unit = {}
+
     private var process: Process? = null
     private var output: DataOutputStream? = null
+
+    private fun debuggable() = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     /** Whether the program is part of this build. */
     fun available(): Boolean = File(context.applicationInfo.nativeLibraryDir, PROGRAM).exists()
@@ -54,7 +59,8 @@ class SurfaceHost(private val context: Context, private val listener: Listener) 
                     // The program reads the time zone from here (an app that shows or computes local times needs it).
                     environment()["TZ"] = java.util.TimeZone.getDefault().id
                     // Where frames spend their time, in the log once a second (debug builds only).
-                    if (BuildConfig.DEBUG) environment()["QUENCH_FRAME_STATS"] = "1"
+                    if (debuggable()) environment()["QUENCH_FRAME_STATS"] = "1"
+                    configure(environment())
                 }
                 .start()
         } catch (e: IOException) {

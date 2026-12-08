@@ -1,4 +1,4 @@
-package {{ package }}
+package dev.quench.shell
 
 import org.json.JSONObject
 

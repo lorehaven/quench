@@ -1,5 +1,7 @@
 package {{ package }}
 
+import dev.quench.shell.*
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context

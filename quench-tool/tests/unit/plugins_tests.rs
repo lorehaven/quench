@@ -110,13 +110,18 @@ fn the_surface_plugin_adds_an_activity_and_the_program_that_draws_it() {
     let p = host("plugins-surface");
     add(&mut Vec::new(), &p, "surface").unwrap();
     assert_eq!(installed(&p), ["surface"]);
-    for file in [
-        "SurfaceHost.kt",
-        "QuenchSurfaceView.kt",
-        "SurfaceActivity.kt",
-    ] {
-        let kotlin = read(&p, &format!("{SRC}/{file}"));
-        assert!(kotlin.starts_with("package dev.lorehaven.myapp"), "{file}");
+    let activity = read(&p, &format!("{SRC}/SurfaceActivity.kt"));
+    assert!(
+        activity.starts_with("package dev.lorehaven.myapp")
+            && activity.contains("QuenchSurfaceActivity()"),
+        "{activity}"
+    );
+    // The host and the view are the shell's, not copies in the app's package.
+    for file in ["SurfaceHost.kt", "QuenchSurfaceView.kt"] {
+        assert!(
+            !p.root.join(format!("{SRC}/{file}")).exists(),
+            "{file} is in the shell"
+        );
     }
     assert!(read(&p, "surface/Cargo.toml").contains("name = \"my-app-surface\""));
     assert!(read(&p, "surface/src/main.rs").contains("quench_android_surface::run"));
@@ -400,7 +405,8 @@ fn the_launcher_moves_between_the_web_app_and_the_native_renderer() {
 fn update_writes_the_hosts_kotlin_again_and_leaves_the_projects_own_files() {
     let p = host("plugins-update");
     add(&mut Vec::new(), &p, "surface").unwrap();
-    let kotlin = format!("{SRC}/QuenchSurfaceView.kt");
+    let kotlin =
+        "android/quench-shell/src/main/kotlin/dev/quench/shell/QuenchSurfaceView.kt".to_string();
     let mine = "surface/src/main.rs";
     let original = read(&p, &kotlin);
     // An old copy of the host code, and a program the user wrote.

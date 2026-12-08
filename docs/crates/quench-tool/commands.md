@@ -141,7 +141,7 @@ Fails if `desktop/` exists. If a workspace manifest exists, it adds `"desktop"` 
 
 ### `quench android init [--package <ID>]`
 
-Creates `android/` (20 files for a project without plugins: the Gradle project, manifest, `MainActivity`, `Bridge`, `Plugin`, `Plugins`, `EchoPlugin`, `AppAssets`, network security configs, Gradle wrapper 9.3.1). The id defaults to `com.example.<snake name>`; it must be at least two dot-separated parts of lowercase letters, digits and `_`, each starting with a lowercase letter. Fails if `android/` exists. Appends
+Creates `android/` (25 files for a project without plugins: the Gradle project, manifest, `MainActivity`, `Plugins`, `EchoPlugin`, `AppAssets`, network security configs, Gradle wrapper 9.3.1, and the shared library module `quench-shell` with `Bridge`, `Plugin`, `SurfaceHost`, `QuenchSurfaceView` and `QuenchSurfaceActivity`). The id defaults to `com.example.<snake name>`; it must be at least two dot-separated parts of lowercase letters, digits and `_`, each starting with a lowercase letter. Fails if `android/` exists. Appends
 
 ```toml
 [android]
@@ -183,7 +183,7 @@ Adds a plugin and, first, the plugins it needs (`jobs` and `notifications` need 
 
 ### `quench plugin update [NAME]`
 
-Rewrites the plugins' Kotlin and resource files under `android/app/src/main/` from this tool's templates (all added plugins, or one; a plugin the project lacks gives `this project does not have <name>: `quench plugin add <name>``). Leaves the project's own Rust, the manifest and `Plugins.kt` alone. Prints `updated <path>` per changed file, or `the plugins' host code is up to date`.
+Rewrites the shell (`android/quench-shell/`, when the project has it; else it says so) and the plugins' Kotlin and resource files under `android/app/src/main/` from this tool's templates (all added plugins, or one; a plugin the project lacks gives `this project does not have <name>: `quench plugin add <name>``). Leaves the project's own Rust, the manifest and `Plugins.kt` alone. Prints `updated <path>` per changed file, or `the plugins' host code is up to date`.
 
 ## `quench doctor`
 

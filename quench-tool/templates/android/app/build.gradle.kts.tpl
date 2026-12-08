@@ -72,3 +72,8 @@ kotlin {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
+
+dependencies {
+    // The plugin bridge, the surface program's host and view, the base activity: see ../quench-shell.
+    implementation(project(":quench-shell"))
+}

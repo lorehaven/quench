@@ -1,4 +1,4 @@
-package {{ package }}
+package dev.quench.shell
 
 import android.app.Activity
 import android.content.pm.PackageManager

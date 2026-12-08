@@ -1,5 +1,7 @@
 package {{ package }}
 
+import dev.quench.shell.*
+
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context

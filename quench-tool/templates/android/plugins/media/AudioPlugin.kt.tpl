@@ -1,5 +1,7 @@
 package {{ package }}
 
+import dev.quench.shell.*
+
 import android.app.Activity
 import android.media.AudioAttributes
 import android.media.MediaPlayer

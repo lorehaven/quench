@@ -1,5 +1,7 @@
 package {{ package }}
 
+import dev.quench.shell.*
+
 import android.os.Build
 import org.json.JSONObject
 

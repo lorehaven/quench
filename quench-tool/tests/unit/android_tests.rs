@@ -53,10 +53,24 @@ fn the_host_project_has_every_file_in_the_packages_directory() {
         "gradlew.bat",
         "gradle/wrapper/gradle-wrapper.jar",
         "gradle/wrapper/gradle-wrapper.properties",
+        "quench-shell/build.gradle.kts",
+        "quench-shell/src/main/AndroidManifest.xml",
+        "quench-shell/src/main/kotlin/dev/quench/shell/Bridge.kt",
+        "quench-shell/src/main/kotlin/dev/quench/shell/Plugin.kt",
+        "quench-shell/src/main/kotlin/dev/quench/shell/QuenchSurfaceActivity.kt",
+        "quench-shell/src/main/kotlin/dev/quench/shell/QuenchSurfaceView.kt",
+        "quench-shell/src/main/kotlin/dev/quench/shell/SurfaceHost.kt",
     ] {
         assert!(paths.contains(&want), "{want} missing from {paths:?}");
     }
-    assert_eq!(files.len(), 20);
+    // The bridge and the plugin base are the shell's, not copies in the app's package.
+    for gone in ["Bridge.kt", "Plugin.kt"] {
+        assert!(
+            !paths.contains(&format!("app/src/main/kotlin/dev/lorehaven/my_app/{gone}").as_str()),
+            "{gone} is in the shell"
+        );
+    }
+    assert_eq!(files.len(), 25);
 }
 
 #[quench_test::test]
@@ -103,7 +117,10 @@ fn the_host_keeps_the_underscore_directory_and_is_https_only_in_release() {
 fn the_host_has_the_bridge_and_only_the_apps_own_origins_get_it() {
     let files = render_android("my-app", "com.example.my_app").unwrap();
     let src = "app/src/main/kotlin/com/example/my_app";
-    let bridge = get(&files, &format!("{src}/Bridge.kt"));
+    let bridge = get(
+        &files,
+        "quench-shell/src/main/kotlin/dev/quench/shell/Bridge.kt",
+    );
     // The port is addressed to the page's origin and offered only after the origin is checked.
     assert!(
         bridge.contains("postWebMessage") && bridge.contains("Uri.parse(origin(uri))"),

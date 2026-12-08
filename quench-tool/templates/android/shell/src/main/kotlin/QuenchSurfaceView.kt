@@ -1,4 +1,4 @@
-package {{ package }}
+package dev.quench.shell
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -30,6 +30,11 @@ import java.nio.ByteBuffer
  */
 class QuenchSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback, SurfaceHost.Listener {
     private val host = SurfaceHost(context, this)
+
+    /** Adds to the program's environment: an app's own variables (set before [start]). */
+    var configure: (MutableMap<String, String>) -> Unit
+        get() = host.configure
+        set(value) { host.configure = value }
     private var bitmap: Bitmap? = null
     @Volatile private var surfaceReady = false
 
@@ -84,6 +89,12 @@ class QuenchSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.
 
     fun setVisible(shown: Boolean) {
         host.visible(shown)
+        if (!shown) {
+            // Leaving the app closes the keyboard, so it does not come back on its own with the composer's focus.
+            composing = null
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(windowToken, 0)
+        }
         if (shown) post { sendClipboard() }
     }
 

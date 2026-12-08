@@ -12,6 +12,7 @@ use quench_template::Environment;
 
 use crate::error::{Error, Result};
 use crate::project::Project;
+use crate::templates;
 use crate::versions;
 
 /// One plugin and what adding it changes.
@@ -73,14 +74,6 @@ const PLUGINS: &[Plugin] = &[
         about: "an activity whose screen is drawn by the app's Rust program with no WebView (the native renderer)",
         needs: &[],
         files: &[
-            file!(
-                "android/app/src/main/kotlin/@package_path@/SurfaceHost.kt",
-                "surface/kotlin/SurfaceHost.kt.tpl"
-            ),
-            file!(
-                "android/app/src/main/kotlin/@package_path@/QuenchSurfaceView.kt",
-                "surface/kotlin/QuenchSurfaceView.kt.tpl"
-            ),
             file!(
                 "android/app/src/main/kotlin/@package_path@/SurfaceActivity.kt",
                 "surface/kotlin/SurfaceActivity.kt.tpl"
@@ -536,7 +529,7 @@ pub fn add(out: &mut dyn Write, project: &Project, name: &str) -> Result<()> {
 /// Writes the host code of a plugin again from this tool's templates, for when the crates were upgraded and the
 /// Kotlin copied into the project at `plugin add` is older than the Rust side it talks to.
 ///
-/// Only the Kotlin and resources under `android/app/src/main` are replaced; the project's own Rust (`surface/`,
+/// The shell (`android/quench-shell`) is written again too. Only that and the Kotlin and resources under `android/app/src/main` are replaced; the project's own Rust (`surface/`,
 /// `native/`), the manifest and the registry of plugins are left as they are. `name` is one plugin, or all that
 /// the project has.
 ///
@@ -563,6 +556,27 @@ pub fn update(out: &mut dyn Write, project: &Project, name: Option<&str>) -> Res
     let context = json!({ "name": project.name, "snake": project.snake(), "package": package });
     let package_path = package.replace('.', "/");
     let mut changed = 0;
+    let shell = project.root.join("android").join(templates::SHELL_DIR);
+    if shell.exists() {
+        for (path, body) in templates::shell_files() {
+            let target = project.root.join("android").join(path);
+            if std::fs::read(&target).ok().as_deref() == Some(body) {
+                continue;
+            }
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&target, body)?;
+            writeln!(out, "updated android/{path}")?;
+            changed += 1;
+        }
+    } else {
+        writeln!(
+            out,
+            "this project has no android/{}: its Bridge, Plugin and surface host are copies in the app's package (see the Android host page for moving them to the shell)",
+            templates::SHELL_DIR
+        )?;
+    }
     for p in chosen {
         let mut env = Environment::new();
         for (path, body) in p.files {
