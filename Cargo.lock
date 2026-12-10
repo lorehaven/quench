@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "quench-android-surface"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "quench-css",
  "quench-raster",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "quench-auth"
-version = "0.4.23"
+version = "0.4.24"
 dependencies = [
  "quench-cache",
  "quench-client",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "quench-client"
-version = "0.2.22"
+version = "0.2.23"
 dependencies = [
  "quench-core",
  "quench-http",
@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "quench-desktop-atspi"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "quench-test",
  "quench-ui-native",
@@ -298,7 +298,7 @@ dependencies = [
 
 [[package]]
 name = "quench-desktop-native"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "quench-desktop-atspi",
  "quench-desktop-wayland",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "quench-fullstack"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "quench-archive",
  "quench-auth",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "quench-http"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
  "quench-core",
  "quench-http-macros",
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "quench-k8s"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "quench-client",
  "quench-core",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "quench-proto"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "quench-core",
  "quench-crypto",
@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "quench-starter"
-version = "0.4.26"
+version = "0.4.27"
 dependencies = [
  "quench-auth",
  "quench-cli",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "quench-tool"
-version = "0.1.20"
+version = "0.1.21"
 dependencies = [
  "quench-archive",
  "quench-args",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "quench-ui-native"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "quench-core",
  "quench-css",
