@@ -44,6 +44,8 @@ pub enum Event {
     /// A plugin's answer to a call, or an event it pushed: a JSON envelope, `{"id","ok"}`, `{"id","err"}` or
     /// `{"event","plugin","data"}`.
     Reply(String),
+    /// A password manager filled a text field: the node (as in the tree) and what it holds now.
+    Autofill { id: u32, text: String },
 }
 
 fn short() -> io::Error {
@@ -161,6 +163,10 @@ pub fn read_event(input: &mut impl Read) -> io::Result<Option<Event>> {
         10 => Event::Visible(r.u8()? != 0),
         11 => Event::Clipboard(r.long_string()?),
         12 => Event::Reply(r.long_string()?),
+        13 => Event::Autofill {
+            id: r.u32()?,
+            text: r.long_string()?,
+        },
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -225,6 +231,12 @@ pub fn encode_event(event: &Event) -> Vec<u8> {
         Event::Scheme { dark } => body.extend_from_slice(&[8, u8::from(*dark)]),
         Event::Back => body.push(9),
         Event::Visible(v) => body.extend_from_slice(&[10, u8::from(*v)]),
+        Event::Autofill { id, text } => {
+            body.push(13);
+            body.extend_from_slice(&id.to_be_bytes());
+            body.extend_from_slice(&(text.len() as u32).to_be_bytes());
+            body.extend_from_slice(text.as_bytes());
+        }
         Event::Clipboard(t) | Event::Reply(t) => {
             body.push(if matches!(event, Event::Clipboard(_)) {
                 11
@@ -384,8 +396,8 @@ pub const fn action_of(code: u8) -> Option<AccessAction> {
 /// A count, then for each node its id, its parent's id
 /// (`0xFFFF_FFFF` for the root), a role code, flags (bit 0 focusable, 1 focused, 2 disabled, 3 checkable, 4
 /// checked, 5 selectable, 6 selected, 7 expandable, 8 expanded, 9 required, 10 read-only, 11 can click, 12 can
-/// focus, 13 can scroll), the heading level, the bounds (`x y w h` as floats), and the name, value and
-/// description as strings.
+/// focus, 13 can scroll, 14 password), the heading level, the bounds (`x y w h` as floats), and the name, value,
+/// description and autofill hint (what a password manager is told the field takes) as strings.
 #[must_use]
 pub fn encode_tree(root: &AccessNode) -> Vec<u8> {
     fn put(out: &mut Vec<u8>, s: &str) {
@@ -418,6 +430,7 @@ pub fn encode_tree(root: &AccessNode) -> Vec<u8> {
         set(11, n.actions.contains(&AccessAction::Click));
         set(12, n.actions.contains(&AccessAction::Focus));
         set(13, n.actions.contains(&AccessAction::ScrollIntoView));
+        set(14, n.password);
         out.extend_from_slice(&flags.to_be_bytes());
         out.push(n.level);
         for v in <[_; 4]>::from(n.bounds) {
@@ -426,6 +439,7 @@ pub fn encode_tree(root: &AccessNode) -> Vec<u8> {
         put(out, &n.name);
         put(out, n.value.as_deref().unwrap_or(""));
         put(out, &n.description);
+        put(out, &n.autofill);
         // A slider or progress bar: a flag, then the smallest, the largest and the current value (not a number while
         // a progress bar is indeterminate).
         match n.range {

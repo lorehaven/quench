@@ -25,6 +25,7 @@ Every message is `length (u32) | kind (u8) | payload`; `length` counts the kind 
 | 10 | `Visible` | `u8` |
 | 11 | `Clipboard` | long string |
 | 12 | `Reply` | long string (JSON envelope) |
+| 13 | `Autofill` | u32 node id, long string (what a password manager filled into that text field) |
 
 ### Program to host
 
@@ -51,10 +52,10 @@ Every message is `length (u32) | kind (u8) | payload`; `length` counts the kind 
 | flags | `u16` |
 | heading level | `u8` |
 | bounds x, y, w, h | 4 x `f32` |
-| name, value, description | 3 short strings, each truncated to at most 4000 bytes on a character boundary (value is `""` when `None`) |
+| name, value, description, autofill | 4 short strings, each truncated to at most 4000 bytes on a character boundary (value is `""` when `None`; autofill is the `autocomplete` hint of a text field, `current-password` for a password field with none, or `""`) |
 | range flag | `u8`; if `1`: `f32 min, f32 max, f32 now` (`NaN` while indeterminate) |
 
-Flag bits: 0 focusable, 1 focused, 2 disabled, 3 checkable, 4 checked, 5 selectable, 6 selected, 7 expandable, 8 expanded, 9 required, 10 read-only, 11 can click, 12 can focus, 13 can scroll into view.
+Flag bits: 0 focusable, 1 focused, 2 disabled, 3 checkable, 4 checked, 5 selectable, 6 selected, 7 expandable, 8 expanded, 9 required, 10 read-only, 11 can click, 12 can focus, 13 can scroll into view, 14 password (a `type=password` field; its value in the tree is bullets).
 
 Role codes: 0 Document, 1 Heading, 2 Paragraph, 3 Text, 4 Button, 5 Link, 6 Checkbox, 7 Radio, 8 Switch, 9 TextBox, 10 List, 11 ListItem, 12 Tab, 13 TabList, 14 TabPanel, 15 Dialog, 16 Navigation, 17 Status, 18 Alert, 19 Image, 20 Form, 21 Group, 22 Slider, 23 ProgressBar.
 

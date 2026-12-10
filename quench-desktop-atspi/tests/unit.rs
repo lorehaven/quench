@@ -225,6 +225,8 @@ fn node(
         required: false,
         read_only: false,
         caret: None,
+        autofill: String::new(),
+        password: false,
         range: None,
         actions: Vec::new(),
         children,

@@ -363,9 +363,11 @@ fn parse_part_headers(block: &[u8]) -> Result<HeaderMap, Error> {
 
 /// `name` and `filename` from a part's `Content-Disposition`.
 fn disposition(headers: &HeaderMap) -> (Option<String>, Option<String>) {
+    // Browsers send a file name as raw UTF-8 (`filename="ćwiczenia.docx"`), which `to_str` refuses as non-ASCII: the
+    // whole disposition, field name included, would be lost and the part skipped.
     let Some(value) = headers
         .get("content-disposition")
-        .and_then(|v| v.to_str().ok())
+        .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())
     else {
         return (None, None);
     };
@@ -839,6 +841,21 @@ mod tests {
     }
 
     #[quench_test::test]
+    fn a_raw_utf8_file_name_keeps_the_field_name() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            HeaderName::from_static("content-disposition"),
+            HeaderValue::from_bytes(
+                "form-data; name=\"file\"; filename=\"ćwiczenia.docx\"".as_bytes(),
+            )
+            .unwrap(),
+        );
+        let (name, file) = disposition(&headers);
+        assert_eq!(name.as_deref(), Some("file"));
+        assert_eq!(file.as_deref(), Some("ćwiczenia.docx"));
+    }
+
+    #[test]
     fn dispositions_handle_quotes_escapes_and_extended_names() {
         let mut headers = HeaderMap::new();
         headers.append(

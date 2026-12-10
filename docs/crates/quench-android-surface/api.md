@@ -73,6 +73,7 @@ Does what an event from the host asks. Per event:
 | `Visible(v)` | Frames are not sent while `false`. |
 | `Clipboard(t)` | `renderer.set_clipboard(t)`. |
 | `Reply(json)` | Delivered to the bridge (answer or event). |
+| `Autofill { id, text }` | `renderer.set_field_value(id, text)`: the field takes the text as if typed. |
 
 Media applied: `hover: false`, `pointer: Pointer::Coarse`, colour scheme dark or light (initially dark), other fields from `MediaEnv::default()`.
 
@@ -165,10 +166,11 @@ pub enum Event {
     Visible(bool),
     Clipboard(String),
     Reply(String),
+    Autofill { id: u32, text: String },
 }
 ```
 
-What the host tells the program. `insets` are top, right, bottom, left in pixels. `Touch.action`: 0 down, 1 move, 2 up, 3 (or any other value) cancelled. `Key.name` is the DOM `key` value. `Compose.cursor` and `Delete` are in UTF-16 units; a negative cursor means none. `Access.action`: 0 click, 1 focus, 2 scroll into view. `Reply` is a JSON envelope `{"id","ok"}`, `{"id","err"}` or `{"event","plugin","data"}`.
+What the host tells the program. `insets` are top, right, bottom, left in pixels. `Touch.action`: 0 down, 1 move, 2 up, 3 (or any other value) cancelled. `Key.name` is the DOM `key` value. `Compose.cursor` and `Delete` are in UTF-16 units; a negative cursor means none. `Access.action`: 0 click, 1 focus, 2 scroll into view. `Autofill` is a password manager's answer for the text field `id` (a node of the tree): its text is replaced and listeners see an input. The host offers the fields to Android's autofill framework as virtual children, with the hint from `autocomplete`. `Reply` is a JSON envelope `{"id","ok"}`, `{"id","err"}` or `{"event","plugin","data"}`.
 
 ### `read_event`
 

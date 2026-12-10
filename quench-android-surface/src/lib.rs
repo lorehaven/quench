@@ -310,6 +310,10 @@ impl<W: Write> Surface<W> {
                     self.renderer.perform(id as usize, action);
                 }
             }
+            Event::Autofill { id, text } => {
+                // A password manager's answer is typed into the field as if by the person: listeners see the input.
+                self.renderer.set_field_value(id as usize, &text);
+            }
             Event::Scheme { dark } => {
                 self.dark = dark;
                 self.media();

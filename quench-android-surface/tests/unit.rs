@@ -58,6 +58,10 @@ fn every_event_survives_the_wire() {
         Event::Visible(false),
         Event::Clipboard("copied \u{1f600}".into()),
         Event::Reply("{\"id\":1,\"ok\":null}".into()),
+        Event::Autofill {
+            id: 9,
+            text: "pass\u{f3}".into(),
+        },
     ];
     for e in &events {
         let bytes = encode_event(e);
@@ -549,6 +553,8 @@ fn node(id: usize, role: Role, name: &str, children: Vec<AccessNode>) -> AccessN
         required: true,
         read_only: false,
         caret: None,
+        autofill: String::new(),
+        password: false,
         range: None,
         actions: vec![quench_ui_native::AccessAction::Click],
         children,
@@ -571,7 +577,7 @@ fn the_tree_is_flattened_with_parents_flags_and_strings() {
     let bytes = encode_tree(&tree);
     assert_eq!(u32::from_be_bytes(bytes[0..4].try_into().unwrap()), 3);
     // The second node: id 5, parent 0, role Button (4).
-    let first_len = 4 + 4 + 1 + 2 + 1 + 16 + 2 + (2 + 1) + (2 + 1) + 1;
+    let first_len = 4 + 4 + 1 + 2 + 1 + 16 + 2 + (2 + 1) + (2 + 1) + 2 + 1;
     let second = &bytes[4 + first_len..];
     assert_eq!(u32::from_be_bytes(second[0..4].try_into().unwrap()), 5);
     assert_eq!(u32::from_be_bytes(second[4..8].try_into().unwrap()), 0);
@@ -591,7 +597,7 @@ fn the_tree_is_flattened_with_parents_flags_and_strings() {
     let mut slider = node(1, Role::Slider, "Volume", Vec::new());
     slider.range = Some((0.0, 10.0, Some(4.0)));
     let bytes = encode_tree(&slider);
-    let flag_at = 4 + 4 + 4 + 1 + 2 + 1 + 16 + (2 + 6) + (2 + 1) + (2 + 1);
+    let flag_at = 4 + 4 + 4 + 1 + 2 + 1 + 16 + (2 + 6) + (2 + 1) + (2 + 1) + 2;
     assert_eq!(bytes[flag_at], 1);
     let floats: Vec<f32> = (0..3)
         .map(|i| {
@@ -803,6 +809,85 @@ fn a_long_press_selects_a_word_and_handles_move_its_ends() {
     touch(&mut s, 1, 150.0, 40.0);
     s.timers(std::time::Instant::now() + std::time::Duration::from_secs(2));
     touch(&mut s, 2, 150.0, 40.0);
+}
+
+#[quench_test::test]
+fn a_password_manager_is_told_what_a_field_takes_and_its_answer_is_typed_into_it() {
+    let (name, secret) = (
+        Rc::new(std::cell::RefCell::new(String::new())),
+        Rc::new(std::cell::RefCell::new(String::new())),
+    );
+    let (n, p) = (name.clone(), secret.clone());
+    let r = page(
+        div()
+            .child(
+                input()
+                    .attr("type", "text")
+                    .attr("autocomplete", "username")
+                    .on_input(move |v| *n.borrow_mut() = v.to_string()),
+            )
+            .child(
+                input()
+                    .attr("type", "password")
+                    .on_input(move |v| *p.borrow_mut() = v.to_string()),
+            )
+            .child(input().attr("type", "text").attr("autocomplete", "off")),
+    );
+    let mut bytes = Vec::new();
+    let mut s = Surface::new(&r, &mut bytes);
+    s.handle(resize(200, 100, 1.0));
+    s.flush().unwrap();
+    let tree = r.accessibility_tree();
+    let mut fields = Vec::new();
+    let mut stack = vec![&tree];
+    while let Some(n) = stack.pop() {
+        if n.role == Role::TextBox {
+            fields.push((n.id, n.autofill.clone(), n.password));
+        }
+        stack.extend(n.children.iter().rev());
+    }
+    assert_eq!(
+        fields
+            .iter()
+            .map(|f| (f.1.as_str(), f.2))
+            .collect::<Vec<_>>(),
+        [("username", false), ("current-password", true), ("", false)],
+        "a password says so with no attribute, and `off` is no hint"
+    );
+    s.handle(Event::Autofill {
+        id: fields[0].0 as u32,
+        text: "ann".into(),
+    });
+    s.handle(Event::Autofill {
+        id: fields[1].0 as u32,
+        text: "s3cret".into(),
+    });
+    assert_eq!(
+        (name.borrow().as_str(), secret.borrow().as_str()),
+        ("ann", "s3cret")
+    );
+    // The flag and the hint travel in the tree.
+    let bytes = encode_tree(&tree);
+    let flagged = tree_has_password_flag(&bytes);
+    assert!(flagged, "the password flag (bit 14) is set on one node");
+}
+
+fn tree_has_password_flag(bytes: &[u8]) -> bool {
+    // Walk the flat list: id, parent, role, flags, level, 4 floats, then four strings and the range flag.
+    let count = u32::from_be_bytes(bytes[0..4].try_into().unwrap());
+    let mut at = 4;
+    let mut found = 0;
+    for _ in 0..count {
+        let flags = u16::from_be_bytes(bytes[at + 9..at + 11].try_into().unwrap());
+        found += usize::from(flags & (1 << 14) != 0);
+        at += 4 + 4 + 1 + 2 + 1 + 16;
+        for _ in 0..4 {
+            let n = u16::from_be_bytes(bytes[at..at + 2].try_into().unwrap()) as usize;
+            at += 2 + n;
+        }
+        at += if bytes[at] == 1 { 13 } else { 1 };
+    }
+    found == 1
 }
 
 quench_test::main!();

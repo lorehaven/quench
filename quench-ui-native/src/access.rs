@@ -85,6 +85,11 @@ pub struct AccessNode {
     pub read_only: bool,
     /// For a text field: the caret and the other end of the selection, in characters.
     pub caret: Option<(usize, usize)>,
+    /// For a text field: what a password manager is told it takes, from `autocomplete` (`username`, `current-password`,
+    /// `new-password`, `email`, ...), or empty. A password field with none says `current-password`.
+    pub autofill: String,
+    /// A text field that holds a password (`type=password`): its text is not given to anything but the manager.
+    pub password: bool,
     /// For a slider or progress bar: the smallest, the largest and the current value (`None` while indeterminate).
     pub range: Option<(f64, f64, Option<f64>)>,
     pub actions: Vec<AccessAction>,
@@ -138,6 +143,8 @@ impl NativeRenderer {
             required: false,
             read_only: false,
             caret: None,
+            autofill: String::new(),
+            password: false,
             range: None,
             actions: Vec::new(),
             children: kids,
@@ -548,6 +555,14 @@ fn collect(
                 if node.focused {
                     node.caret = Some((dom.ui.caret, dom.ui.anchor));
                 }
+                node.password = dom.attr(id, "type") == Some("password");
+                node.autofill = match dom.attr(id, "autocomplete") {
+                    Some(hint) if !hint.trim().is_empty() && hint.trim() != "off" => {
+                        hint.trim().to_string()
+                    }
+                    _ if node.password => "current-password".to_string(),
+                    _ => String::new(),
+                };
             }
             if !node.disabled {
                 if matches!(
@@ -648,6 +663,8 @@ const fn leaf(id: usize, role: Role) -> AccessNode {
         required: false,
         read_only: false,
         caret: None,
+        autofill: String::new(),
+        password: false,
         range: None,
         actions: Vec::new(),
         children: Vec::new(),
