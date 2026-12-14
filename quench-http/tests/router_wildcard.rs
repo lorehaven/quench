@@ -120,4 +120,29 @@ async fn registration_order_breaks_ties_between_overlapping_patterns() {
     assert_eq!(resp.status(), StatusCode::OK);
 }
 
+#[quench_test::test]
+async fn a_later_pattern_serves_a_method_an_earlier_overlapping_one_lacks() {
+    // `PUT /things/new` beside `GET /things/{id}`, registered in either order.
+    let container = Arc::new(ContainerBuilder::new().build().await.unwrap());
+
+    let mut builder = RouterBuilder::default();
+    builder.route(Method::GET, "/things/{id}", Arc::new(Echo("one")));
+    builder.route(Method::PUT, "/things/new", Arc::new(Echo("create")));
+    let router = builder.finish();
+
+    let send = |method: Method| {
+        Request::new(
+            method,
+            "/things/new".parse::<Uri>().unwrap(),
+            HeaderMap::new(),
+            InboundBody::from_bytes(Bytes::new()),
+            container.clone(),
+        )
+    };
+    let put = router.dispatch(send(Method::PUT)).await;
+    assert_eq!(put.status(), StatusCode::OK);
+    let delete = router.dispatch(send(Method::DELETE)).await;
+    assert_eq!(delete.status(), StatusCode::METHOD_NOT_ALLOWED);
+}
+
 quench_test::main!();

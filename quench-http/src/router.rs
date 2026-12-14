@@ -38,21 +38,33 @@ impl Router {
         RouterBuilder::default()
     }
 
-    /// Dispatches to the matching handler. 404s when no pattern matches the
-    /// path at all, 405s when the path matches but not for this method.
+    /// Dispatches to the first pattern that matches the path and serves the method. 404s when no pattern
+    /// matches the path at all, 405s when some do but none for this method.
+    ///
+    /// Looking past a pattern without the method matters where two overlap (`PUT /things/new` beside
+    /// `GET /things/{id}`): routes collected by the `#[get]`-style macros are registered in link order, which
+    /// the program does not choose.
     pub async fn dispatch(&self, mut req: Request) -> Response {
-        let matched = self
-            .routes
-            .iter()
-            .find_map(|(pattern, entry)| Some((pattern.matches(req.routed_path())?, entry)));
+        let mut path_matched = false;
+        let mut found = None;
+        for (pattern, entry) in &self.routes {
+            let Some(params) = pattern.matches(req.routed_path()) else {
+                continue;
+            };
+            path_matched = true;
+            if let Some((_, endpoint)) = entry.handlers.iter().find(|(m, _)| m == req.method()) {
+                found = Some((params, endpoint));
+                break;
+            }
+        }
 
-        match matched {
-            Some((params, entry)) => {
+        match found {
+            Some((params, endpoint)) => {
                 req.params = params;
-                match entry.handlers.iter().find(|(m, _)| m == req.method()) {
-                    Some((_, endpoint)) => endpoint.call(req).await,
-                    None => Response::text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
-                }
+                endpoint.call(req).await
+            }
+            None if path_matched => {
+                Response::text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed")
             }
             None => Response::not_found(),
         }
