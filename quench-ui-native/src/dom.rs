@@ -69,6 +69,8 @@ pub(crate) struct DomNode {
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // independent flags of the interaction state
 pub(crate) struct Interaction {
+    /// The open list of a `<select>`.
+    pub picker: Option<crate::controls::Picker>,
     pub hovered: Option<usize>,
     pub active: Option<usize>,
     pub focused: Option<usize>,
@@ -456,6 +458,15 @@ impl Renderer for NativeRenderer {
     }
 
     fn set_attr(&self, node: &NodeId, name: &str, value: &str) {
+        // A select given a value shows it, whatever was chosen before.
+        if name == "value" && self.dom.borrow().tag(node.0) == Some("select") {
+            let options: Vec<usize> = self.dom.borrow().nodes[node.0].children.clone();
+            for option in options {
+                if self.dom.borrow().attr(option, "value") != Some(value) {
+                    self.remove_attr(&NodeId(option), "selected");
+                }
+            }
+        }
         {
             let mut dom = self.dom.borrow_mut();
             dom.ui.touch();

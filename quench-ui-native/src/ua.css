@@ -34,3 +34,13 @@ input[type="range"] { box-sizing: border-box; width: 129px; height: 20px; margin
 input[type="color"], input[type="file"] { }
 img, svg, canvas, video { display: inline-block; }
 label { display: inline; }
+
+/* The list a select opens. */
+.q-picker { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2147483000; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(0, 0, 0, 0.55); }
+.q-picker-list { box-sizing: border-box; width: 85%; max-width: 420px; max-height: 70vh; overflow-y: auto; padding: 8px 0; border-radius: 12px; background: #ffffff; color: #111111; }
+.q-picker-option { padding: 12px 20px; font-size: 16px; text-align: left; }
+.q-picker-option[aria-selected="true"] { background: #dbeafe; font-weight: bold; }
+@media (prefers-color-scheme: dark) {
+  .q-picker-list { background: #1f2328; color: #f0f0f0; }
+  .q-picker-option[aria-selected="true"] { background: #17406b; }
+}

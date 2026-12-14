@@ -2169,3 +2169,107 @@ fn a_box_with_an_aspect_ratio_and_no_height_is_as_tall_as_its_width_allows() {
 }
 
 quench_test::main!();
+
+const FORM: &str = "body { margin: 0 } select, input, p { display: block; margin: 0; width: 200px; height: 30px; border: 0 }";
+
+/// Where the text `wanted` is painted, as the middle of its box.
+fn at(r: &NativeRenderer, wanted: &str) -> (f32, f32) {
+    fn find(node: &quench_ui_native::AccessNode, wanted: &str) -> Option<(f32, f32)> {
+        if node.name == wanted || node.value.as_deref() == Some(wanted) {
+            let (x, y, w, h) = node.bounds;
+            return Some((x + w / 2.0, y + h / 2.0));
+        }
+        node.children.iter().find_map(|c| find(c, wanted))
+    }
+    find(&r.accessibility_tree(), wanted).unwrap_or_else(|| panic!("no {wanted} on the screen"))
+}
+
+fn tap(r: &NativeRenderer, (x, y): (f32, f32)) {
+    r.pointer_down(x, y);
+    r.pointer_up(x, y);
+    r.render(&mut Canvas::new(400, 600));
+}
+
+#[quench_test::test]
+fn a_select_reads_its_option_and_opens_a_list_to_choose_another() {
+    let picked = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let heard = Rc::clone(&picked);
+    let view = select()
+        .on_input(move |v| heard.borrow_mut().push(v.to_string()))
+        .child(option().attr("value", "a").text("Apple"))
+        .child(option().attr("value", "b").text("Banana"));
+    let (r, _, boxes) = page(FORM, view, 400, 600);
+    let mut texts = Vec::new();
+    collect(&boxes, &mut texts);
+    assert_eq!(texts.join(""), "Apple \u{25BE}", "only the chosen option");
+
+    tap(&r, at(&r, "Apple"));
+    tap(&r, at(&r, "Banana"));
+    assert_eq!(*picked.borrow(), ["b"]);
+    let boxes = r.render(&mut Canvas::new(400, 600));
+    let mut texts = Vec::new();
+    collect(&boxes, &mut texts);
+    assert_eq!(texts.join(""), "Banana \u{25BE}", "the list is gone");
+
+    // Escape (the back gesture) closes an open list and is used up doing it.
+    tap(&r, at(&r, "Banana"));
+    assert!(r.key_down(&quench_ui::KeyEvent::new("Escape")));
+    assert!(!r.key_down(&quench_ui::KeyEvent::new("Escape")));
+    assert_eq!(picked.borrow().len(), 1);
+}
+
+#[quench_test::test]
+fn a_field_keeps_to_its_length_and_a_read_only_one_to_its_value() {
+    let view = div()
+        .child(input().attr("maxlength", "4").attr("aria-label", "short"))
+        .child(
+            input()
+                .attr("readonly", "")
+                .attr("value", "fixed")
+                .attr("aria-label", "locked"),
+        );
+    let (r, _, _) = page(FORM, view, 400, 600);
+    tap(&r, at(&r, "short"));
+    r.text("abcdef");
+    r.text("g");
+    let tree = r.accessibility_tree();
+    assert_eq!(tree.children[0].value.as_deref(), Some("abcd"));
+    tap(&r, at(&r, "locked"));
+    r.text("x");
+    r.key_down(&quench_ui::KeyEvent::new("Backspace"));
+    assert_eq!(
+        r.accessibility_tree().children[1].value.as_deref(),
+        Some("fixed")
+    );
+}
+
+#[quench_test::test]
+fn a_paragraph_can_be_copied_and_a_button_cannot() {
+    let view = div()
+        .child(p().text("Out of  memory: ").child(span().text("retry")))
+        .child(button().text("Retry"));
+    let (r, _, _) = page("body { margin: 0 } p { margin: 0 }", view, 400, 600);
+    let found = r.selectable_at(10.0, 5.0).expect("the paragraph");
+    assert_eq!(found.text, "Out of memory: retry");
+    let (x, y) = at(&r, "Retry");
+    assert!(r.selectable_at(x, y).is_none());
+}
+
+#[quench_test::test]
+fn the_focused_field_is_scrolled_above_what_covers_the_bottom() {
+    let view = div()
+        .child(div().class("tall"))
+        .child(input().attr("aria-label", "low"));
+    let (r, _, _) = page(
+        "body { margin: 0 } .tall { height: 500px } input { display: block; height: 30px; border: 0 }",
+        view,
+        400,
+        600,
+    );
+    tap(&r, at(&r, "low"));
+    r.set_safe_area([0.0, 0.0, 300.0, 0.0]);
+    r.reveal_focused_field();
+    r.render(&mut Canvas::new(400, 600));
+    let (_, y) = at(&r, "low");
+    assert!(y < 300.0, "the field is at {y}, behind the keyboard");
+}

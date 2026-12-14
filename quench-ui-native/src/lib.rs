@@ -22,12 +22,14 @@
 
 mod access;
 mod anim;
+mod controls;
 mod dom;
 mod input;
 mod pipeline;
 mod timers;
 
 pub use access::{AccessAction, AccessNode, Role};
+pub use controls::Selectable;
 pub use dom::{NativeRenderer, NodeId, NodeKind};
 pub use input::ImeState;
 pub use pipeline::UA_STYLESHEET;

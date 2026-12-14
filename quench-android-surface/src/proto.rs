@@ -281,6 +281,8 @@ pub enum Out<'a> {
     Clipboard(&'a str),
     /// A call to a plugin of the Kotlin host: a JSON envelope, `{"id","plugin","method","args"}`.
     Call(&'a str),
+    /// A long press on text that is not in a field: what it says and where it is, for the host to offer "copy".
+    Selectable { text: &'a str, rect: [f32; 4] },
 }
 
 /// Writes a message.
@@ -333,6 +335,14 @@ pub fn write_out(output: &mut impl Write, message: &Out<'_>) -> io::Result<()> {
         Out::Tree(bytes) => {
             body.push(4);
             body.extend_from_slice(bytes);
+        }
+        Out::Selectable { text, rect } => {
+            body.push(9);
+            body.extend_from_slice(&(text.len() as u32).to_be_bytes());
+            body.extend_from_slice(text.as_bytes());
+            for v in rect {
+                body.extend_from_slice(&v.to_be_bytes());
+            }
         }
         Out::BackHandled => body.push(5),
         Out::Exit => body.push(6),
@@ -388,6 +398,21 @@ pub const fn action_of(code: u8) -> Option<AccessAction> {
         1 => Some(AccessAction::Focus),
         2 => Some(AccessAction::ScrollIntoView),
         _ => None,
+    }
+}
+
+/// Adds what kind of value some nodes of an encoded tree take.
+///
+/// The kinds are `number`, `email`, `textarea`,
+/// `date:2026-12-14`, ...), for the keyboard or picker the host shows. It comes after the nodes: a count, then each
+/// node's id and kind. A host that does not know it stops reading before it.
+pub fn encode_kinds(tree: &mut Vec<u8>, kinds: &[(u32, String)]) {
+    tree.extend_from_slice(&(kinds.len() as u32).to_be_bytes());
+    for (id, kind) in kinds {
+        tree.extend_from_slice(&id.to_be_bytes());
+        let kind = &kind.as_bytes()[..kind.len().min(64)];
+        tree.extend_from_slice(&(kind.len() as u16).to_be_bytes());
+        tree.extend_from_slice(kind);
     }
 }
 

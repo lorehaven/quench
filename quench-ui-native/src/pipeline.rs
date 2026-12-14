@@ -260,6 +260,13 @@ fn build(
                         kids.push(text_child(&shared, alt, None));
                     }
                 }
+                "select" => {
+                    // Closed, it reads as its chosen option; the list opens over the page.
+                    keep_children = false;
+                    let shared = Rc::new(style.clone());
+                    let label = crate::controls::select_label(dom, id);
+                    kids.push(text_child(&shared, &format!("{label} \u{25BE}"), None));
+                }
                 "textarea" => {
                     keep_children = false;
                     let shared = Rc::new(style.clone());

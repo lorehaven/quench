@@ -38,9 +38,9 @@ use std::time::{Duration, Instant};
 
 use quench_raster::Canvas;
 use quench_ui::KeyEvent;
-use quench_ui_native::{ColorScheme, ImeState, MediaEnv, NativeRenderer, Pointer};
+use quench_ui_native::{AccessNode, ColorScheme, ImeState, MediaEnv, NativeRenderer, Pointer};
 
-use proto::{Event, Out, action_of, encode_tree, read_event, write_out};
+use proto::{Event, Out, action_of, encode_kinds, encode_tree, read_event, write_out};
 
 /// How far a finger may move before a touch is a scroll and no longer a tap, in CSS pixels.
 const SLOP: f32 = 8.0;
@@ -110,6 +110,8 @@ pub struct Surface<W: Write> {
     visible: bool,
     ime: Option<ImeState>,
     tree: Vec<u8>,
+    /// The text a long press offered to copy, marked until the next touch.
+    copyable: Option<(f32, f32, f32, f32)>,
     caret_on: bool,
     blink_at: Instant,
     exit: bool,
@@ -219,6 +221,7 @@ impl<W: Write> Surface<W> {
             dark: true,
             visible: true,
             ime: None,
+            copyable: None,
             tree: Vec::new(),
             caret_on: true,
             blink_at: Instant::now() + BLINK,
@@ -265,6 +268,8 @@ impl<W: Write> Surface<W> {
                 self.renderer.set_viewport(width as f32, height as f32);
                 self.renderer.set_safe_area(insets);
                 self.media();
+                // The keyboard came up, say: what is typed into stays in sight.
+                self.renderer.reveal_focused_field();
             }
             Event::Touch { action, x, y } => self.touch(action, x, y),
             Event::Key { down, mods, name } => {
@@ -338,6 +343,9 @@ impl<W: Write> Surface<W> {
             0 => {
                 // A finger on moving content stops it.
                 self.fling = None;
+                if self.copyable.take().is_some() {
+                    self.renderer.invalidate();
+                }
                 // A finger on a selection handle drags that end of the selection instead of pressing the page.
                 let handle = self.handle_at(x, y);
                 self.touch = Some(Touch {
@@ -480,6 +488,9 @@ impl<W: Write> Surface<W> {
 
     /// Draws a handle at each end of the selection: a stem along the caret and a knob below it.
     fn draw_handles(&self, canvas: &mut Canvas) {
+        if let Some((x, y, w, h)) = self.copyable {
+            canvas.fill_rect(x, y, w, h, quench_raster::Color::rgba(0, 117, 255, 70));
+        }
         let Some(handles) = self.renderer.selection_handles() else {
             return;
         };
@@ -539,7 +550,19 @@ impl<W: Write> Surface<W> {
             if t.pressed {
                 self.renderer.pointer_cancel();
             }
-            self.renderer.select_word_at(x, y);
+            if !self.renderer.select_word_at(x, y)
+                && let Some(found) = self.renderer.selectable_at(x, y)
+            {
+                self.copyable = Some(found.rect);
+                self.renderer.invalidate();
+                let _ = write_out(
+                    &mut self.out,
+                    &Out::Selectable {
+                        text: &found.text,
+                        rect: found.rect.into(),
+                    },
+                );
+            }
         }
         if let Some(mut fling) = self.fling
             && now >= fling.last + FLING_STEP
@@ -566,6 +589,18 @@ impl<W: Write> Surface<W> {
             }
             self.blink_at = now + BLINK;
         }
+    }
+
+    /// What kind of value the fields of the tree take, where they say.
+    fn kinds(&self, node: &AccessNode) -> Vec<(u32, String)> {
+        let mut out: Vec<(u32, String)> = self
+            .renderer
+            .input_kind(node.id)
+            .map(|kind| (node.id as u32, kind))
+            .into_iter()
+            .collect();
+        out.extend(node.children.iter().flat_map(|c| self.kinds(c)));
+        out
     }
 
     /// Sends what changed since the last time: a frame, the soft keyboard, the field the input method types into
@@ -638,7 +673,9 @@ impl<W: Write> Surface<W> {
             }
             self.ime = state;
         }
-        let tree = encode_tree(&self.renderer.accessibility_tree());
+        let nodes = self.renderer.accessibility_tree();
+        let mut tree = encode_tree(&nodes);
+        encode_kinds(&mut tree, &self.kinds(&nodes));
         if tree != self.tree {
             write_out(&mut self.out, &Out::Tree(&tree))?;
             self.tree = tree;

@@ -191,6 +191,15 @@ impl NativeRenderer {
     }
 }
 
+impl NativeRenderer {
+    /// Where an element is on the screen, if it was laid out.
+    pub(crate) fn screen_rect(&self, id: usize) -> Option<(f32, f32, f32, f32)> {
+        let dom = self.dom.borrow();
+        let boxes = dom.layout.clone()?;
+        screen_rects(&dom, &boxes).get(&id).copied()
+    }
+}
+
 /// Where each box is on the screen (scrolling and `translate()` applied, fixed boxes where they are fixed).
 fn screen_rects(
     dom: &Dom,
@@ -543,6 +552,9 @@ fn collect(
                     }
                 });
                 node.range = Some(range);
+            }
+            if dom.tag(id) == Some("select") {
+                node.value = Some(crate::controls::select_label(dom, id));
             }
             if field {
                 let value = field_value(dom, id);

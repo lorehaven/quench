@@ -28,7 +28,7 @@ const LINE: f32 = 40.0;
 
 impl NativeRenderer {
     /// Lays the document out if it has changed since the last layout (pointer events are matched against it).
-    fn ensure_layout(&self) {
+    pub(crate) fn ensure_layout(&self) {
         let stale = {
             let dom = self.dom.borrow();
             dom.layout.is_none() || dom.ui.stale
@@ -86,7 +86,7 @@ impl NativeRenderer {
 
     /// Delivers `event` to `target` and then to its ancestors (when `bubbles`). Returns whether a listener asked
     /// for the default action to be stopped.
-    fn dispatch(&self, target: usize, event: &Event, bubbles: bool) -> bool {
+    pub(crate) fn dispatch(&self, target: usize, event: &Event, bubbles: bool) -> bool {
         let mut path = vec![target];
         if bubbles {
             let dom = self.dom.borrow();
@@ -271,7 +271,14 @@ impl NativeRenderer {
     }
 
     /// A click on `node`: the default actions of controls, then the listeners.
-    fn click(&self, node: usize) {
+    pub(crate) fn click(&self, node: usize) {
+        if self.picker_click(node) {
+            return;
+        }
+        let select = {
+            let dom = self.dom.borrow();
+            focusable_ancestor(&dom, node).filter(|n| dom.tag(*n) == Some("select"))
+        };
         let (control, label_for) = {
             let dom = self.dom.borrow();
             (control_of(&dom, node), label_target(&dom, node))
@@ -280,6 +287,9 @@ impl NativeRenderer {
             self.toggle(c);
         }
         let prevented = self.dispatch(node, &Event::Click, true);
+        if !prevented && let Some(s) = select {
+            self.open_picker(s);
+        }
         if !prevented && let Some(l) = label_for {
             self.focus_node(l, false);
             self.click(l);
@@ -359,56 +369,68 @@ impl NativeRenderer {
 
     /// Scrolls the nearest scroll container at or above `node` that can still move that way.
     fn scroll_from(&self, node: usize, dx: f32, dy: f32) {
+        let mut at = Some(node);
+        while let Some(id) = at {
+            if self.scroll_box(id, dx, dy) {
+                break;
+            }
+            at = self.dom.borrow().nodes[id].parent;
+        }
+    }
+
+    /// Scrolls `node`, if it is a scroll container that can move that way.
+    fn scroll_box(&self, id: usize, dx: f32, dy: f32) -> bool {
         let moved = {
             let mut dom = self.dom.borrow_mut();
             let Some(root) = dom.layout.clone() else {
-                return;
+                return false;
             };
-            let mut at = Some(node);
             let mut moved = None;
-            while let Some(id) = at {
-                if let Some(b) = root.find(id) {
-                    let (_, _, pw, ph) = b.padding_rect();
-                    let (ox, oy) = (b.style.overflow.0, b.style.overflow.1);
-                    let can_y = matches!(
-                        oy,
-                        quench_css::Overflow::Auto | quench_css::Overflow::Scroll
-                    );
-                    let can_x = matches!(
-                        ox,
-                        quench_css::Overflow::Auto | quench_css::Overflow::Scroll
-                    );
-                    let (mut max_y, mut max_x) = (
-                        if can_y {
-                            (b.overflow.1 - ph).max(0.0)
-                        } else {
-                            0.0
-                        },
-                        if can_x {
-                            (b.overflow.0 - pw).max(0.0)
-                        } else {
-                            0.0
-                        },
-                    );
-                    if id == 0 {
-                        // The document scrolls in the window.
-                        max_y = (b.overflow.1.max(b.height) - dom.viewport.1).max(0.0);
-                        max_x = 0.0;
+            if let Some(b) = root.find(id) {
+                let (_, _, pw, ph) = b.padding_rect();
+                let (ox, oy) = (b.style.overflow.0, b.style.overflow.1);
+                let can_y = matches!(
+                    oy,
+                    quench_css::Overflow::Auto | quench_css::Overflow::Scroll
+                );
+                let can_x = matches!(
+                    ox,
+                    quench_css::Overflow::Auto | quench_css::Overflow::Scroll
+                );
+                let (mut max_y, mut max_x) = (
+                    if can_y {
+                        (b.overflow.1 - ph).max(0.0)
+                    } else {
+                        0.0
+                    },
+                    if can_x {
+                        (b.overflow.0 - pw).max(0.0)
+                    } else {
+                        0.0
+                    },
+                );
+                if id == 0 {
+                    // The document scrolls in the window.
+                    max_y = (b.overflow.1.max(b.height) - dom.viewport.1).max(0.0);
+                    // While a field is typed in, the page scrolls on past its end by what covers the window's
+                    // bottom (the keyboard), so its last field can be brought above it.
+                    if dom.ui.focused.is_some_and(|f| is_text_field(&dom, f)) {
+                        max_y += dom.safe_area[2];
                     }
-                    let (cx, cy) = dom.ui.scroll.get(&id).copied().unwrap_or((0.0, 0.0));
-                    let (nx, ny) = ((cx + dx).clamp(0.0, max_x), (cy + dy).clamp(0.0, max_y));
-                    if (nx, ny) != (cx, cy) {
-                        dom.ui.scroll.insert(id, (nx, ny));
-                        // Only the paint changes: the layout stands.
-                        dom.ui.dirty = true;
-                        moved = Some((id, nx, ny));
-                        break;
-                    }
+                    max_x = 0.0;
                 }
-                at = dom.nodes[id].parent;
+                let (cx, cy) = dom.ui.scroll.get(&id).copied().unwrap_or((0.0, 0.0));
+                let (nx, ny) = ((cx + dx).clamp(0.0, max_x), (cy + dy).clamp(0.0, max_y));
+                if (nx, ny) != (cx, cy) {
+                    dom.ui.scroll.insert(id, (nx, ny));
+                    // Only the paint changes: the layout stands.
+                    dom.ui.dirty = true;
+                    moved = Some((id, nx, ny));
+                }
             }
             moved
         };
+        let scrolled = moved.is_some();
         if let Some((id, x, y)) = moved {
             self.dispatch(
                 id,
@@ -419,6 +441,7 @@ impl NativeRenderer {
                 false,
             );
         }
+        scrolled
     }
 
     /// Moves focus to `id` (`keyboard`: it came from Tab, so `:focus-visible` applies).
@@ -440,6 +463,10 @@ impl NativeRenderer {
             dom.ui.touch();
         }
         self.dispatch(id, &Event::Focus, false);
+        // Moved to by key or by the host's "next": it may be behind the keyboard.
+        if keyboard {
+            self.reveal_focused_field();
+        }
     }
 
     fn blur(&self) {
@@ -477,6 +504,22 @@ impl NativeRenderer {
         }
     }
 
+    /// Scrolls the containers around `node`, the nearest first, until it has moved up the screen by `by` (down, when
+    /// negative) or none can scroll further.
+    pub(crate) fn scroll_up_to(&self, node: usize, by: f32) {
+        let mut left = by;
+        let mut at = self.dom.borrow().nodes[node].parent;
+        while let Some(id) = at {
+            if left.abs() < 0.5 {
+                break;
+            }
+            let before = self.scroll_of(id).1;
+            self.scroll_box(id, 0.0, left);
+            left -= self.scroll_of(id).1 - before;
+            at = self.dom.borrow().nodes[id].parent;
+        }
+    }
+
     /// A key went down.
     /// Returns whether a listener took the key (asked for the default action to be stopped).
     pub fn key_down(&self, key: &KeyEvent) -> bool {
@@ -486,6 +529,9 @@ impl NativeRenderer {
             return true;
         }
         let k = key.key.as_str();
+        if k == "Escape" && self.close_picker() {
+            return true;
+        }
         if k == "Tab" {
             self.tab(key.shift);
             return false;
@@ -510,7 +556,9 @@ impl NativeRenderer {
             return false;
         }
         let activates = match (tag.as_str(), k) {
-            ("button" | "a", "Enter" | " ") => true,
+            ("button" | "a" | "select", "Enter" | " ") => true,
+            // A row of a select's list is not a button to the page's style, but acts as one.
+            ("div", "Enter" | " ") if self.dom.borrow().ui.picker.is_some() => true,
             ("input", " ") if matches!(kind.as_str(), "checkbox" | "radio") => true,
             _ => false,
         };
@@ -666,10 +714,17 @@ impl NativeRenderer {
     ///
     /// Returns whether `id` is a text field.
     pub fn set_field_value(&self, id: usize, text: &str) -> bool {
-        let is_field = {
+        let (is_field, picked) = {
             let dom = self.dom.borrow();
-            is_text_field(&dom, id)
+            (
+                is_text_field(&dom, id),
+                crate::controls::is_picked_field(&dom, id),
+            )
         };
+        if picked {
+            self.pick_value(id, text);
+            return true;
+        }
         if !is_field {
             return false;
         }
@@ -692,6 +747,19 @@ impl NativeRenderer {
                 dom.ui.caret.min(dom.ui.anchor).min(chars.len()),
                 dom.ui.caret.max(dom.ui.anchor).min(chars.len()),
             );
+            if dom.attr(f, "readonly").is_some() {
+                return;
+            }
+            // What does not fit under `maxlength` is left out, of typed and of pasted text alike.
+            let room = dom
+                .attr(f, "maxlength")
+                .and_then(|m| m.parse::<usize>().ok())
+                .map_or(usize::MAX, |max| max.saturating_sub(chars.len() - (b - a)));
+            let fitting: String = with.chars().take(room).collect();
+            if fitting.is_empty() && a == b && !with.is_empty() {
+                return;
+            }
+            let with = fitting.as_str();
             let mut out: String = chars[..a].iter().collect();
             out.push_str(with);
             out.extend(&chars[b..]);
