@@ -1,6 +1,6 @@
 [package]
 name = "quench-auth"
-version = "0.4.24"
+version = "0.4.25"
 edition = { workspace = true }
 authors = { workspace = true }
 description = "Quench - authentication and JWT handling"
