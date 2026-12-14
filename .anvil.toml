@@ -4,6 +4,8 @@ packages = ["quench-tool"]
 
 [release]
 registry = "ennor"
+# quench-tool compiles its Android host templates into the binary: a change to one is a new tool.
+extra_file_types = ["kt", "properties", "bat", "jar", "gradlew"]
 packages = [
     "quench-android",
     "quench-android-surface",

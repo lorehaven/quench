@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "quench-tool"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "quench-archive",
  "quench-args",
